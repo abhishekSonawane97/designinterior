@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Interior Design — AI Furniture Preview</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; margin: 0; background: #f8f9fa; color: #1a1a2e; line-height: 1.5; min-height: 100vh; padding: 24px 16px; }
+  .container { max-width: 800px; margin: 0 auto; }
+  h1 { font-size: 1.75rem; font-weight: 700; margin: 0 0 8px; color: #1a1a2e; }
+  .subtitle { color: #666; margin-bottom: 24px; font-size: 0.95rem; }
+  .card { background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); margin-bottom: 20px; }
+  .card-title { font-size: 0.9rem; font-weight: 600; color: #333; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+  .card-title .required { font-size: 0.7rem; background: #eef2ff; color: #3730a3; padding: 2px 6px; border-radius: 4px; font-weight: 600; }
+  .upload-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  .upload-slot { border: 2px dashed #d1d5db; border-radius: 10px; padding: 16px 12px; text-align: center; cursor: pointer; transition: border-color 0.2s, background 0.2s; position: relative; background: #fafafa; }
+  .upload-slot:hover, .upload-slot.dragover { border-color: #6366f1; background: #eef2ff; }
+  .upload-slot.has-file { border-style: solid; border-color: #22c55e; background: #f0fdf4; }
+  .upload-slot input { display: none; }
+  .upload-label { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .upload-icon { width: 32px; height: 32px; color: #9ca3af; }
+  .upload-slot.has-file .upload-icon { color: #22c55e; }
+  .upload-text { font-size: 0.8rem; color: #6b7280; }
+  .upload-file-name { font-size: 0.7rem; color: #166534; font-weight: 500; margin-top: 4px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .preview-img { width: 100%; height: 100px; object-fit: cover; border-radius: 6px; margin-top: 8px; display: none; }
+  .upload-slot.has-file .preview-img { display: block; }
+  .upload-slot.has-file .upload-text { display: none; }
+  .upload-slot.has-file .upload-icon { display: none; }
+  .generate-btn { width: 100%; padding: 14px; background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%); color: #fff; border: none; border-radius: 10px; font-size: 1rem; font-weight: 600; cursor: pointer; transition: opacity 0.2s, transform 0.1s; display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .generate-btn:hover:not(:disabled) { opacity: 0.95; }
+  .generate-btn:active:not(:disabled) { transform: scale(0.98); }
+  .generate-btn:disabled { background: #d1d5db; cursor: not-allowed; }
+  .generate-btn .spinner { width: 20px; height: 20px; border: 3px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.8s linear infinite; display: none; }
+  .generate-btn.loading .btn-text { display: none; }
+  .generate-btn.loading .spinner { display: block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .result-panel { display: none; }
+  .result-panel.visible { display: block; }
+  .result-image-container { position: relative; border-radius: 10px; overflow: hidden; background: #f3f4f6; aspect-ratio: 4/3; }
+  .result-image { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+  .result-actions { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+  .action-btn { padding: 10px 18px; border-radius: 8px; font-size: 0.875rem; font-weight: 600; cursor: pointer; transition: opacity 0.2s; display: inline-flex; align-items: center; gap: 6px; }
+  .action-btn.primary { background: #6366f1; color: #fff; border: none; }
+  .action-btn.secondary { background: #fff; color: #374151; border: 1px solid #d1d5db; }
+  .action-btn:hover { opacity: 0.9; }
+  .error-message { display: none; padding: 12px 16px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; color: #991b1b; font-size: 0.85rem; }
+  .error-message.visible { display: block; }
+  .meta { font-size: 0.7rem; color: #9ca3af; margin-top: 8px; }
+  .footer-note { text-align: center; font-size: 0.7rem; color: #9ca3af; margin-top: 24px; }
+  @media (max-width: 480px) {
+    body { padding: 16px 12px; }
+    .upload-grid { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>AI Furniture Preview</h1>
+  <p class="subtitle">Upload room photos (main angle + optional extra angles) and a furniture image. Get a photorealistic composite.</p>
+
+  <div class="card">
+    <div class="card-title">Room Photos <span class="required">Required</span></div>
+    <div class="upload-grid" id="room-uploads">
+      <div class="upload-slot" data-field="room_target">
+        <input type="file" accept="image/*" onchange="handleFileSelect(this, 'room_target')">
+        <div class="upload-label">
+          <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"></path></svg>
+          <span class="upload-text">Room — main (target angle)</span>
+        </div>
+        <span class="upload-file-name"></span>
+        <img class="preview-img" alt="Room target preview">
+      </div>
+      <div class="upload-slot" data-field="room_context_1">
+        <input type="file" accept="image/*" onchange="handleFileSelect(this, 'room_context_1')">
+        <div class="upload-label">
+          <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"></path></svg>
+          <span class="upload-text">+ Angle 2 (context)</span>
+        </div>
+        <span class="upload-file-name"></span>
+        <img class="preview-img" alt="Room context 1 preview">
+      </div>
+      <div class="upload-slot" data-field="room_context_2">
+        <input type="file" accept="image/*" onchange="handleFileSelect(this, 'room_context_2')">
+        <div class="upload-label">
+          <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"></path></svg>
+          <span class="upload-text">+ Angle 3 (context)</span>
+        </div>
+        <span class="upload-file-name"></span>
+        <img class="preview-img" alt="Room context 2 preview">
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Furniture Photo <span class="required">Required</span></div>
+    <div class="upload-grid">
+      <div class="upload-slot" data-field="furniture">
+        <input type="file" accept="image/*" onchange="handleFileSelect(this, 'furniture')">
+        <div class="upload-label">
+          <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"></path></svg>
+          <span class="upload-text">Furniture piece (on plain background)</span>
+        </div>
+        <span class="upload-file-name"></span>
+        <img class="preview-img" alt="Furniture preview">
+      </div>
+    </div>
+  </div>
+
+  <button class="generate-btn" id="generate-btn" disabled>
+    <span class="btn-text">✨ Generate Preview</span>
+    <span class="spinner"></span>
+  </button>
+
+  <div class="error-message" id="error-message"></div>
+
+  <div class="result-panel" id="result-panel">
+    <div class="result-image-container">
+      <img class="result-image" id="result-image" alt="Generated preview">
+    </div>
+    <div class="result-actions">
+      <button class="action-btn primary" id="download-btn">⬇ Download</button>
+      <button class="action-btn secondary" id="retry-btn">🔁 Try Again</button>
+    </div>
+    <div class="meta" id="meta-text"></div>
+  </div>
+
+  <p class="footer-note">Powered by AI · MVP preview — not a guarantee</p>
+</div>
+
+<script>
+  const MAX_DIM = 512;
+  const JPEG_QUALITY = 0.85;
+
+  const state = {
+    room_target: null,
+    room_context_1: null,
+    room_context_2: null,
+    furniture: null
+  };
+
+  let resultBlobUrl = null;
+
+  const uploadSlots = document.querySelectorAll('.upload-slot');
+  const generateBtn = document.getElementById('generate-btn');
+  const errorMessage = document.getElementById('error-message');
+  const resultPanel = document.getElementById('result-panel');
+  const resultImage = document.getElementById('result-image');
+  const downloadBtn = document.getElementById('download-btn');
+  const retryBtn = document.getElementById('retry-btn');
+  const metaText = document.getElementById('meta-text');
+
+  function handleFileSelect(input, field) {
+    const file = input.files[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showError('Please select an image file.');
+      input.value = '';
+      return;
+    }
+
+    const slot = input.closest('.upload-slot');
+    slot.classList.add('has-file');
+
+    const fileNameEl = slot.querySelector('.upload-file-name');
+    fileNameEl.textContent = file.name;
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        let { width, height } = img;
+        if (width > MAX_DIM || height > MAX_DIM) {
+          if (width > height) {
+            height = Math.round(height * MAX_DIM / width);
+            width = MAX_DIM;
+          } else {
+            width = Math.round(width * MAX_DIM / height);
+            height = MAX_DIM;
+          }
+        }
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob((b) => {
+          if (!b) { showError('Failed to process image.'); return; }
+          state[field] = b;
+          const preview = slot.querySelector('.preview-img');
+          preview.src = URL.createObjectURL(b);
+          validateGenerateButton();
+        }, 'image/jpeg', JPEG_QUALITY);
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const base64 = reader.result.split(',')[1];
+        resolve(base64);
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  function validateGenerateButton() {
+    generateBtn.disabled = !(state.room_target && state.furniture);
+  }
+
+  function showError(msg) {
+    errorMessage.textContent = msg;
+    errorMessage.classList.add('visible');
+    setTimeout(() => errorMessage.classList.remove('visible'), 12000);
+  }
+
+  function hideError() {
+    errorMessage.classList.remove('visible');
+  }
+
+  function showLoading() {
+    generateBtn.classList.add('loading');
+    generateBtn.disabled = true;
+    hideError();
+    resultPanel.classList.remove('visible');
+  }
+
+  function hideLoading() {
+    generateBtn.classList.remove('loading');
+    validateGenerateButton();
+  }
+
+  async function generate() {
+    if (!state.room_target || !state.furniture) return;
+
+    showLoading();
+    const startTime = Date.now();
+
+    try {
+      // Convert room image to base64
+      const roomBase64 = await blobToBase64(state.room_target);
+
+      const prompt = 'Add a beautiful new piece of furniture naturally into this room. Keep the room walls, floor, ceiling, and architecture exactly the same. Place the furniture in a realistic position with correct perspective and lighting. Photorealistic result.';
+
+      const response = await fetch('/api/generate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          inputs: roomBase64,
+          parameters: {
+            prompt: prompt,
+            image_guidance_scale: 1.5,
+            guidance_scale: 7.5,
+            num_inference_steps: 25
+          }
+        })
+      });
+
+      const latencyMs = Date.now() - startTime;
+
+      // Handle model loading (cold start)
+      if (response.status === 503) {
+        const data = await response.json();
+        const waitSec = Math.ceil(data.estimated_time || 30);
+        showError('⏳ AI model is waking up (cold start). Please wait ' + waitSec + ' seconds and click Generate again.');
+        hideLoading();
+        return;
+      }
+
+      if (!response.ok) {
+        const errText = await response.text();
+        throw new Error('API error (' + response.status + '): ' + errText.slice(0, 300));
+      }
+
+      // HF returns raw image bytes
+      const blob = await response.blob();
+
+      if (resultBlobUrl) URL.revokeObjectURL(resultBlobUrl);
+      resultBlobUrl = URL.createObjectURL(blob);
+
+      // Display result
+      resultImage.src = resultBlobUrl;
+      resultPanel.classList.add('visible');
+
+      // Store blob for download
+      downloadBtn._blob = blob;
+      downloadBtn.dataset.filename = 'interior-preview-' + Date.now() + '.jpg';
+
+      metaText.textContent = 'Generated in ' + latencyMs + 'ms · Model: instruct-pix2pix (Hugging Face)';
+
+    } catch (err) {
+      console.error(err);
+      showError(err.message || 'Generation failed. Please try again.');
+    } finally {
+      hideLoading();
+    }
+  }
+
+  function downloadResult() {
+    const blob = downloadBtn._blob;
+    const filename = downloadBtn.dataset.filename || 'interior-preview.jpg';
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function retry() {
+    resultPanel.classList.remove('visible');
+    resultImage.src = '';
+    metaText.textContent = '';
+    generateBtn.focus();
+  }
+
+  // Event listeners
+  generateBtn.addEventListener('click', generate);
+  downloadBtn.addEventListener('click', downloadResult);
+  retryBtn.addEventListener('click', retry);
+
+  // Drag and drop support
+  uploadSlots.forEach(slot => {
+    const input = slot.querySelector('input');
+    ['dragenter', 'dragover'].forEach(evt => {
+      slot.addEventListener(evt, e => { e.preventDefault(); slot.classList.add('dragover'); });
+    });
+    ['dragleave', 'drop'].forEach(evt => {
+      slot.addEventListener(evt, e => { e.preventDefault(); slot.classList.remove('dragover'); });
+    });
+    slot.addEventListener('drop', e => {
+      const file = e.dataTransfer.files[0];
+      if (file) {
+        input.files = e.dataTransfer.files;
+        handleFileSelect(input, slot.dataset.field);
+      }
+    });
+    slot.addEventListener('click', e => {
+      if (e.target === slot || e.target.closest('.upload-label')) input.click();
+    });
+  });
+</script>
+</body>
+</html>
